@@ -9,17 +9,17 @@ echo 正在啟動本機伺服器 (支援安全後端 API Proxy) 並開啟瀏覽�
 where node >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
     start http://localhost:8080/
-    node server.js
+    node scripts\dev-server.js
     goto end
 )
 
 where python >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
-    start http://localhost:8080/index.html
-    python -m http.server 8080
+    start http://localhost:8080/
+    python -m http.server 8080 --directory public
     goto end
 )
 
-start index.html
+start public\index.html
 
 :end

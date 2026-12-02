@@ -2,12 +2,14 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GET as handleStatusGet } from './api/status.js';
-import { GET as handleModelsGet } from './api/models.js';
-import { POST as handleAnalyzePost } from './api/analyze.js';
+import { GET as handleStatusGet } from '../api/status.js';
+import { GET as handleModelsGet } from '../api/models.js';
+import { POST as handleAnalyzePost } from '../api/analyze.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -44,10 +46,9 @@ function loadEnvFile(filePath, override = false) {
 
 // Load .env first, then .env.local overrides .env (unless set in shell environment).
 const preExistingEnv = new Set(Object.keys(process.env));
-loadEnvFile(path.join(__dirname, '.env'), false);
-loadEnvFile(path.join(__dirname, '.env.local'), true);
+loadEnvFile(path.join(ROOT_DIR, '.env'), false);
+loadEnvFile(path.join(ROOT_DIR, '.env.local'), true);
 for (const key of preExistingEnv) {
-  // Shell environment always takes precedence over .env files.
   process.env[key] = process.env[key];
 }
 
@@ -114,8 +115,8 @@ const server = http.createServer(async (req, res) => {
   }
 
   const relPath = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
-  const resolvedPath = path.resolve(__dirname, relPath);
-  if (!resolvedPath.startsWith(__dirname + path.sep) && resolvedPath !== path.join(__dirname, 'index.html')) {
+  const resolvedPath = path.resolve(PUBLIC_DIR, relPath);
+  if (!resolvedPath.startsWith(PUBLIC_DIR + path.sep) && resolvedPath !== path.join(PUBLIC_DIR, 'index.html')) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;

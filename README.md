@@ -41,8 +41,10 @@
 
 ```text
 PhysicsCalculusBlackboard/
-├── index.html               # 主介面 HTML（雙黑板畫布、手寫公式與幾何繪圖）
-├── server.js                # 本機 Node.js 伺服器（載入 .env.local 並掛載 /api/* 代理）
+├── public/
+│   └── index.html           # 主介面 HTML（雙黑板畫布、手寫公式與幾何繪圖）
+├── scripts/
+│   └── dev-server.js        # 本機 Node.js 伺服器（載入 .env.local 並掛載 /api/* 代理）
 ├── start.bat                # Windows 一鍵啟動腳本（優先使用 node server.js）
 ├── package.json             # 專案資訊與啟動腳本
 ├── .env.example             # 環境變數範本（不含真實金鑰）
