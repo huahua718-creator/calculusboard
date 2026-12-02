@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI 智慧函數黑板 | 手寫物理公式與函數繪圖</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --board-bg: #17241e;
+      --board-dark: #101915;
+      --wood-light: #7c4d2b;
+      --wood-dark: #4a2c16;
+      --chalk-white: #f8fafc;
+      --chalk-blue: #38bdf8;
+      --chalk-pink: #fb7185;
+      --chalk-yellow: #facc15;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #0d1310;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+
+    .font-chalk {
+      font-family: 'Patrick Hand', 'Noto Sans TC', cursive, sans-serif;
+    }
+
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 真實黑板質感背景 (含細微粉筆灰噪點) */
+    .chalkboard-surface {
+      background-color: var(--board-bg);
+      background-image:
+        radial-gradient(circle at 25% 25%, rgba(255, 255, 255, 0.03) 0%, transparent 55%),
+        radial-gradient(circle at 80% 75%, rgba(255, 255, 255, 0.025) 0%, transparent 50%),
+        url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.055'/%3E%3C/svg%3E");
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.65);
+    }
+
+    /* 木質黑板外框 */
+    .wood-frame {
+      background: linear-gradient(145deg, var(--wood-light), var(--wood-dark));
+      box-shadow:
+        0 18px 40px rgba(0, 0, 0, 0.6),
+        inset 0 1px 1px rgba(255, 255, 255, 0.25);
+    }
+
+    /* 粉筆槽立體效果 */
+    .chalk-ledge {
+      background: linear-gradient(180deg, #6e4223 0%, #4e2d16 65%, #371e0d 100%);
+      box-shadow:
+        0 -2px 6px rgba(0, 0, 0, 0.45),
+        inset 0 2px 3px rgba(255, 255, 255, 0.15);
+    }
+
+    /* 粉筆棒造型 */
+    .chalk-stick {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+    }
+    .chalk-stick:hover {
+      transform: translateY(-3px);
+    }
+    .chalk-stick.active {
+      transform: translateY(-7px) scale(1.04);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 0 2px #facc15;
+    }
+
+    /* 自訂黑板風格滑桿 */
+    input[type="range"].chalk-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].chalk-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 2px solid #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].chalk-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* 防止觸控繪圖時頁面捲動 */
+    canvas.drawing-pad {
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    /* 粉筆發光文字 */
+    .chalk-glow-white {
+      text-shadow: 0 0 8px rgba(248, 250, 252, 0.35);
+    }
+    .chalk-glow-blue {
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+    }
+    .chalk-glow-pink {
+      text-shadow: 0 0 10px rgba(251, 113, 133, 0.5);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-2 sm:p-4 lg:p-5 select-none">
+
+  <!-- 頂部標題與快速範例列 -->
+  <header class="max-w-[1600px] w-full mx-auto mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 px-1">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-emerald-950/90 border border-emerald-500/30 flex items-center justify-center shadow-lg">
+        <!-- SVG 黑板圖示 -->
+        <svg class="w-6 h-6 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V5z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 20l4-4 4 4M7 11c1.5-3 3-3 4.5 0s3 3 4.5 0" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-wide text-slate-100 flex items-center gap-2">
+          AI 智慧函數黑板
+          <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Gemini Vision</span>
+        </h1>
+        <p class="text-xs text-slate-400">
+          <span class="text-slate-200 font-medium">① 白色寫公式</span> →
+          <span class="text-sky-400 font-medium">② 藍筆圈自變項 (X)</span> →
+          <span class="text-rose-400 font-medium">③ 粉筆圈依變項 (Y)</span> →
+          <span class="text-amber-300 font-medium">④ 送出辨識繪圖</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- 內建物理/數學範例快速填入按鈕 + API 設定 -->
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <span class="text-xs text-slate-400 mr-1">快速試寫範例：</span>
+      <button onclick="loadPreset('kinetic')" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1">
+        <span>⚡ 動能公式</span>
+        <span class="font-mono-code text-[11px] text-slate-400">Ek=½mv²</span>
+      </button>
+      <button onclick="loadPreset('pendulum')" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1">
+        <span>🕰️ 單擺週期</span>
+        <span class="font-mono-code text-[11px] text-slate-400">T=2π√(L/g)</span>
+      </button>
+      <button onclick="loadPreset('projectile')" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1">
+        <span>🚀 自由落體</span>
+        <span class="font-mono-code text-[11px] text-slate-400">y=½gt²</span>
+      </button>
+      <button onclick="loadPreset('damped')" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1">
+        <span>🌊 阻尼震盪</span>
+        <span class="font-mono-code text-[11px] text-slate-400">y=Ae⁻⁰·²ˣcos(2x)</span>
+      </button>
+      <button id="apiSettingsBtn" onclick="openApiModal()" class="ml-1 px-2.5 py-1.5 text-xs rounded-lg bg-emerald-950/90 hover:bg-emerald-900 text-emerald-200 border border-emerald-500/40 transition flex items-center gap-1">
+        <span>⚙️</span>
+        <span id="apiSettingsLabel">API 金鑰</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主黑板容器 (木框包覆左右雙黑板) -->
+  <main class="max-w-[1600px] w-full mx-auto flex-1 flex flex-col">
+    <div class="wood-frame rounded-2xl p-2.5 sm:p-3.5 flex-1 flex flex-col">
+      <!-- 雙黑板分割區 -->
+      <div class="chalkboard-surface rounded-xl flex-1 grid grid-cols-1 lg:grid-cols-2 overflow-hidden border border-black/50 relative">
+
+        <!-- ==================== 左側黑板：手寫公式與圈選區 ==================== -->
+        <section class="flex flex-col border-b-2 lg:border-b-0 lg:border-r-2 border-amber-950/80 relative min-h-[430px] sm:min-h-[500px]">
+          
+          <!-- 左側頂部工具列 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-black/25 border-b border-white/10 z-10">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-slate-200 tracking-wide">✍️ 手寫公式區</span>
+              <button id="toggleGridBtn" onclick="toggleGuideline()" title="切換書寫輔助線" class="px-2 py-1 text-xs rounded-md bg-white/5 hover:bg-white/15 text-slate-300 border border-white/10 transition">
+                格線：開
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button onclick="undoStroke()" title="復原上一筆" class="px-2.5 py-1.5 text-xs rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+                <span>復原</span>
+              </button>
+              <button onclick="clearBoard()" title="擦乾淨整面黑板" class="px-2.5 py-1.5 text-xs rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/30 transition flex items-center gap-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                <span>清空</span>
+              </button>
+              <button id="analyzeBtn" onclick="analyzeWithGemini()" class="ml-1 px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg shadow-emerald-950/50 transition transform active:scale-95 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span>送出給 Gemini 辨識</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 畫布容器 -->
+          <div id="drawContainer" class="relative flex-1 w-full h-full overflow-hidden">
+            <!-- 輔助虛線格線層 (僅視覺輔助，不會污染送出給 AI 的純黑板影像) -->
+            <div id="guidelineOverlay" class="pointer-events-none absolute inset-0 opacity-20" style="background-image: linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px); background-size: 36px 36px;"></div>
+
+            <!-- 初始引導浮水印 -->
+            <div id="emptyHint" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-6 opacity-60 transition-opacity duration-300">
+              <p class="font-chalk text-2xl sm:text-3xl text-slate-200 mb-2">請在黑板上寫下物理或數學公式</p>
+              <p class="text-xs sm:text-sm text-slate-300 max-w-md leading-relaxed">
+                例如寫下 <span class="font-mono-code text-white bg-white/10 px-1.5 py-0.5 rounded">F = m · a</span>，
+                再用 <span class="text-sky-300 font-bold">藍色粉筆圈出 a</span>（自變項）、
+                <span class="text-rose-300 font-bold">粉紅粉筆圈出 F</span>（依變項），接著點擊右上角送出！
+              </p>
+            </div>
+
+            <!-- 實際繪圖畫布 -->
+            <canvas id="drawCanvas" class="drawing-pad w-full h-full block"></canvas>
+
+            <!-- 筆刷大小指示圈 -->
+            <div id="brushCursor" class="pointer-events-none fixed rounded-full border border-white/70 -translate-x-1/2 -translate-y-1/2 hidden z-50"></div>
+          </div>
+
+          <!-- 底部立體粉筆槽 (工具切換列) -->
+          <div class="chalk-ledge px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 z-10 border-t border-amber-900/60">
+            <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+              <!-- 白色粉筆：寫公式 -->
+              <button id="tool-white" onclick="selectTool('white')" class="chalk-stick active flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-900 font-bold text-xs shadow-md">
+                <span class="w-3.5 h-3.5 rounded-full bg-white border border-slate-400 shadow-inner"></span>
+                <span>白筆：寫公式</span>
+              </button>
+
+              <!-- 藍色粉筆：圈自變項 -->
+              <button id="tool-blue" onclick="selectTool('blue')" class="chalk-stick flex items-center gap-2 px-3 py-1.5 rounded-lg bg-sky-400 text-slate-950 font-bold text-xs shadow-md">
+                <span class="w-3.5 h-3.5 rounded-full bg-sky-200 border border-sky-700"></span>
+                <span>藍筆：圈自變項 (X)</span>
+              </button>
+
+              <!-- 粉紅粉筆：圈依變項 -->
+              <button id="tool-pink" onclick="selectTool('pink')" class="chalk-stick flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-400 text-slate-950 font-bold text-xs shadow-md">
+                <span class="w-3.5 h-3.5 rounded-full bg-rose-200 border border-rose-700"></span>
+                <span>粉筆：圈依變項 (Y)</span>
+              </button>
+
+              <!-- 黑板擦 -->
+              <button id="tool-eraser" onclick="selectTool('eraser')" class="chalk-stick flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-950 text-amber-100 border border-amber-700/70 font-bold text-xs shadow-md">
+                <span class="w-4 h-3 rounded-sm bg-slate-400 border-b-2 border-amber-600 inline-block"></span>
+                <span>板擦</span>
+              </button>
+            </div>
+
+            <!-- 筆觸粗細選擇 -->
+            <div class="flex items-center gap-1.5 bg-black/35 px-2.5 py-1 rounded-lg border border-white/10">
+              <span class="text-[11px] text-slate-300">粗細</span>
+              <button onclick="setBrushSize(3.5, this)" class="size-btn w-5 h-5 rounded-full flex items-center justify-center hover:bg-white/15">
+                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+              </button>
+              <button onclick="setBrushSize(5.5, this)" class="size-btn w-5 h-5 rounded-full flex items-center justify-center bg-white/20 ring-1 ring-amber-300">
+                <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
+              </button>
+              <button onclick="setBrushSize(9, this)" class="size-btn w-5 h-5 rounded-full flex items-center justify-center hover:bg-white/15">
+                <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 右側黑板：Gemini 辨識結果與函數圖形區 ==================== -->
+        <section class="flex flex-col relative min-h-[450px] sm:min-h-[500px]">
+          
+          <!-- 右側頂部狀態列 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-black/25 border-b border-white/10">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-slate-200 tracking-wide">📈 函數圖形與物理解析</span>
+            </div>
+
+            <!-- X 軸定義域範圍控制 -->
+            <div id="domainControls" class="flex items-center gap-1.5 text-xs">
+              <span class="text-slate-400">X 範圍:</span>
+              <input id="xMinInput" type="number" step="any" value="0" onchange="updateDomainFromInputs()" class="w-16 px-1.5 py-1 rounded bg-black/40 border border-white/15 text-slate-100 font-mono-code text-center focus:border-sky-400 outline-none" />
+              <span class="text-slate-400">~</span>
+              <input id="xMaxInput" type="number" step="any" value="10" onchange="updateDomainFromInputs()" class="w-16 px-1.5 py-1 rounded bg-black/40 border border-white/15 text-slate-100 font-mono-code text-center focus:border-sky-400 outline-none" />
+              <button onclick="resetDomain()" title="重設預設範圍" class="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-slate-200 transition">
+                重設
+              </button>
+            </div>
+          </div>
+
+          <!-- 辨識資訊摘要卡片 -->
+          <div id="resultSummary" class="px-3.5 py-2.5 bg-black/20 border-b border-white/10 flex flex-col gap-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs text-slate-400">辨識公式：</span>
+                <span id="recognizedFormulaText" class="font-mono-code text-sm sm:text-base font-bold text-amber-300 chalk-glow-white">尚未辨識（請在左側書寫並送出）</span>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40 font-medium">
+                  自變項 X：<strong id="indepVarBadge" class="font-mono-code">-</strong>
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/40 font-medium">
+                  依變項 Y：<strong id="depVarBadge" class="font-mono-code">-</strong>
+                </span>
+              </div>
+            </div>
+            <p id="formulaExplanation" class="text-xs text-slate-300 leading-relaxed">
+              💡 提示：用不同顏色粉筆圈出變數後，Gemini 會自動將非圈選的物理量設為可調整的「常數滑桿」。
+            </p>
+          </div>
+
+          <!-- 函數圖形畫布區 -->
+          <div id="graphContainer" class="relative flex-1 w-full min-h-[260px] overflow-hidden">
+            <canvas id="graphCanvas" class="w-full h-full block"></canvas>
+
+            <!-- 滑鼠懸停座標讀數氣泡 -->
+            <div id="coordTooltip" class="pointer-events-none hidden absolute px-2.5 py-1.5 rounded-lg bg-slate-900/95 border border-emerald-400/50 text-xs font-mono-code text-slate-100 shadow-xl z-20">
+            </div>
+
+            <!-- AI 辨識中遮罩 -->
+            <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex flex-col items-center justify-center z-30 p-4 text-center">
+              <div class="w-12 h-12 rounded-full border-4 border-emerald-400/30 border-t-emerald-400 animate-spin mb-3"></div>
+              <p class="font-chalk text-2xl text-emerald-300 mb-1">Gemini 正在判讀您的手寫公式與圈選顏色...</p>
+              <p id="loadingStatusText" class="text-xs text-slate-400">正在解析自變項、依變項與物理常數關係</p>
+            </div>
+          </div>
+
+          <!-- 動態物理常數滑桿區 (當公式含有常數如 m, g, k, A 時自動顯示) -->
+          <div id="constantsPanel" class="hidden px-3.5 py-2.5 bg-black/35 border-t border-white/10">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <span>🎛️ 物理常數即時調整</span>
+                <span class="text-[11px] font-normal text-slate-400">(拖動滑桿觀察函數曲線變化)</span>
+              </span>
+            </div>
+            <div id="constantsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <!-- 由 JS 動態生成常數滑桿 -->
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Gemini API 金鑰設定彈窗 -->
+  <div id="apiModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-emerald-500/40 shadow-2xl p-5 flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-emerald-300 flex items-center gap-2">
+          <span>⚙️ Gemini Vision API 設定</span>
+        </h2>
+        <button onclick="closeApiModal()" class="text-slate-400 hover:text-slate-200 text-sm px-2 py-1 rounded bg-white/5">✕</button>
+      </div>
+      <div class="text-xs text-slate-300 space-y-2 leading-relaxed">
+        <p id="apiModalDescription">請輸入您的 Google Gemini API Key（將僅儲存於本機瀏覽器 <code class="text-amber-300">localStorage</code> 中）：</p>
+        <input id="apiKeyInput" type="password" placeholder="選填：輸入個人 Gemini API Key 以覆寫伺服器預設金鑰" class="w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 font-mono-code text-xs focus:border-emerald-400 outline-none" />
+        <p id="apiProbeStatus" class="text-[11px] text-slate-400 min-h-[16px]">
+          階梯順序：gemini-flash-lite-latest → 動態最新 Flash → gemini-flash-latest → gemini-3.6-flash → gemini-2.5-flash
+        </p>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button onclick="clearCustomApiKey()" class="px-3 py-2 text-xs rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          清除自訂
+        </button>
+        <button onclick="testApiConnection()" class="px-3 py-2 text-xs rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">
+          🔍 測試連線
+        </button>
+        <button onclick="saveApiKey()" class="px-4 py-2 text-xs font-bold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">
+          💾 儲存設定
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部自訂訊息提示條 (取代 alert) -->
+  <div id="toastBanner" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden max-w-md w-[92%] px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium flex items-center justify-between gap-3 transition-all">
+    <span id="toastMessage"></span>
+    <button onclick="hideToast()" class="text-xs opacity-75 hover:opacity-100 px-1.5 py-0.5 rounded bg-black/20">關閉</button>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 全域狀態與黑板設定
+    // =========================================================================
+    const BOARD_BG_COLOR = '#17241e';
+    const API_KEY_STORAGE = 'physics_blackboard_gemini_api_key';
+
+    const CHALK_TOOLS = {
+      white: { color: '#f8fafc', label: '白筆（公式）', isEraser: false },
+      blue:  { color: '#38bdf8', label: '藍筆（自變項 X）', isEraser: false },
+      pink:  { color: '#fb7185', label: '粉筆（依變項 Y）', isEraser: false },
+      eraser:{ color: BOARD_BG_COLOR, label: '板擦', isEraser: true }
+    };
+
+    const state = {
+      currentTool: 'white',
+      brushSize: 5.5,
+      isDrawing: false,
+      lastX: 0,
+      lastY: 0,
+      midX: 0,
+      midY: 0,
+      hasDrawn: false,
+      undoStack: [],
+      maxUndo: 20,
+      hasServerKey: false,
+
+      // 辨識後的函數狀態
+      formulaData: {
+        formulaReadable: 'y = x²',
+        independentVar: 'x',
+        independentLabel: '自變項 x',
+        dependentVar: 'y',
+        dependentLabel: '依變項 y',
+        jsExpression: 'Math.pow(x, 2)',
+        defaultXMin: -5,
+        defaultXMax: 5,
+        xMin: -5,
+        xMax: 5,
+        constants: [],
+        constantValues: {},
+        explanation: '目前顯示預設二次函數示意圖。請在左側黑板寫下公式並用藍筆、粉筆分別圈出變數後送出辨識！'
+      },
+      compiledFn: null,
+      hoverPoint: null
+    };
+
+    // DOM 元素參考
+    const drawCanvas = document.getElementById('drawCanvas');
+    const drawCtx = drawCanvas.getContext('2d', { willReadFrequently: true });
+    const drawContainer = document.getElementById('drawContainer');
+    const emptyHint = document.getElementById('emptyHint');
+    const brushCursor = document.getElementById('brushCursor');
+
+    const graphCanvas = document.getElementById('graphCanvas');
+    const graphCtx = graphCanvas.getContext('2d');
+    const graphContainer = document.getElementById('graphContainer');
+    const coordTooltip = document.getElementById('coordTooltip');
+
+    // =========================================================================
+    // 2. 初始化與畫布自適應 (支援高解析度 DPR 與視窗縮放保留筆跡)
+    // =========================================================================
+    function initCanvases() {
+      resizeDrawCanvas(false);
+      resizeGraphCanvas();
+      compileCurrentFormula();
+      renderGraph();
+      updateApiButtonBadge();
+      checkServerApiStatus();
+    }
+
+    function resizeDrawCanvas(preserveContent = true) {
+      const rect = drawContainer.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (rect.width === 0 || rect.height === 0) return;
+
+      let tempCanvas = null;
+      if (preserveContent && drawCanvas.width > 0 && drawCanvas.height > 0) {
+        tempCanvas = document.createElement('canvas');
+        tempCanvas.width = drawCanvas.width;
+        tempCanvas.height = drawCanvas.height;
+        tempCanvas.getContext('2d').drawImage(drawCanvas, 0, 0);
+      }
+
+      drawCanvas.width = Math.round(rect.width * dpr);
+      drawCanvas.height = Math.round(rect.height * dpr);
+      drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // 填滿深綠黑板底色 (確保匯出圖片給 Gemini 時對比度極高)
+      drawCtx.fillStyle = BOARD_BG_COLOR;
+      drawCtx.fillRect(0, 0, rect.width, rect.height);
+
+      if (tempCanvas) {
+        drawCtx.drawImage(tempCanvas, 0, 0, rect.width, rect.height);
+      }
+    }
+
+    function resizeGraphCanvas() {
+      const rect = graphContainer.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (rect.width === 0 || rect.height === 0) return;
+
+      graphCanvas.width = Math.round(rect.width * dpr);
+      graphCanvas.height = Math.round(rect.height * dpr);
+      graphCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderGraph();
+    }
+
+    window.addEventListener('resize', () => {
+      resizeDrawCanvas(true);
+      resizeGraphCanvas();
+    });
+
+    // =========================================================================
+    // 3. 左側手寫黑板繪圖引擎 (粉筆質感 + 貝茲曲線平滑 + 復原功能)
+    // =========================================================================
+    function saveUndoSnapshot() {
+      if (drawCanvas.width === 0 || drawCanvas.height === 0) return;
+      if (state.undoStack.length >= state.maxUndo) {
+        state.undoStack.shift();
+      }
+      state.undoStack.push(drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height));
+    }
+
+    function undoStroke() {
+      if (state.undoStack.length === 0) {
+        showToast('已經沒有可以復原的筆畫囉！', 'info');
+        return;
+      }
+      const prevData = state.undoStack.pop();
+      drawCtx.putImageData(prevData, 0, 0);
+    }
+
+    function clearBoard() {
+      saveUndoSnapshot();
+      const rect = drawContainer.getBoundingClientRect();
+      drawCtx.fillStyle = BOARD_BG_COLOR;
+      drawCtx.fillRect(0, 0, rect.width, rect.height);
+      state.hasDrawn = false;
+      emptyHint.style.opacity = '0.6';
+    }
+
+    function selectTool(toolKey) {
+      state.currentTool = toolKey;
+      document.querySelectorAll('.chalk-stick').forEach(btn => btn.classList.remove('active'));
+      const activeBtn = document.getElementById(`tool-${toolKey}`);
+      if (activeBtn) activeBtn.classList.add('active');
+    }
+
+    function setBrushSize(size, btnEl) {
+      state.brushSize = size;
+      document.querySelectorAll('.size-btn').forEach(b => {
+        b.classList.remove('bg-white/20', 'ring-1', 'ring-amber-300');
+      });
+      if (btnEl) {
+        btnEl.classList.add('bg-white/20', 'ring-1', 'ring-amber-300');
+      }
+    }
+
+    function toggleGuideline() {
+      const overlay = document.getElementById('guidelineOverlay');
+      const btn = document.getElementById('toggleGridBtn');
+      const isHidden = overlay.classList.toggle('hidden');
+      btn.textContent = isHidden ? '格線：關' : '格線：開';
+    }
+
+    function getPointerPos(e) {
+      const rect = drawCanvas.getBoundingClientRect();
+      return {
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top
+      };
+    }
+
+    // 繪製帶有真實粉筆顆粒感的平滑線段
+    function drawChalkSegment(x1, y1, cx, cy, x2, y2) {
+      const tool = CHALK_TOOLS[state.currentTool];
+      const effectiveSize = tool.isEraser ? state.brushSize * 4.2 : state.brushSize;
+
+      drawCtx.save();
+      drawCtx.lineCap = 'round';
+      drawCtx.lineJoin = 'round';
+
+      if (tool.isEraser) {
+        drawCtx.strokeStyle = BOARD_BG_COLOR;
+        drawCtx.lineWidth = effectiveSize;
+        drawCtx.beginPath();
+        drawCtx.moveTo(x1, y1);
+        drawCtx.quadraticCurveTo(cx, cy, x2, y2);
+        drawCtx.stroke();
+      } else {
+        // 核心粉筆線條
+        drawCtx.strokeStyle = tool.color;
+        drawCtx.lineWidth = effectiveSize;
+        drawCtx.shadowColor = tool.color;
+        drawCtx.shadowBlur = 2;
+        drawCtx.globalAlpha = 0.92;
+        drawCtx.beginPath();
+        drawCtx.moveTo(x1, y1);
+        drawCtx.quadraticCurveTo(cx, cy, x2, y2);
+        drawCtx.stroke();
+
+        // 細微粉筆灰邊緣顆粒 (增添手寫質感且不影響辨識)
+        drawCtx.shadowBlur = 0;
+        drawCtx.fillStyle = tool.color;
+        const dist = Math.hypot(x2 - x1, y2 - y1);
+        const steps = Math.min(Math.ceil(dist / 3), 18);
+        for (let i = 0; i < steps; i++) {
+          const t = Math.random();
+          const px = x1 + (x2 - x1) * t + (Math.random() - 0.5) * effectiveSize * 1.1;
+          const py = y1 + (y2 - y1) * t + (Math.random() - 0.5) * effectiveSize * 1.1;
+          drawCtx.globalAlpha = Math.random() * 0.35;
+          drawCtx.fillRect(px, py, 1.3, 1.3);
+        }
+      }
+      drawCtx.restore();
+    }
+
+    drawCanvas.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      drawCanvas.setPointerCapture(e.pointerId);
+      saveUndoSnapshot();
+
+      const pos = getPointerPos(e);
+      state.isDrawing = true;
+      state.lastX = pos.x;
+      state.lastY = pos.y;
+      state.midX = pos.x;
+      state.midY = pos.y;
+
+      if (!state.hasDrawn) {
+        state.hasDrawn = true;
+        emptyHint.style.opacity = '0';
+      }
+
+      // 點擊單點時也畫出圓點
+      drawChalkSegment(pos.x, pos.y, pos.x, pos.y, pos.x + 0.1, pos.y + 0.1);
+    });
+
+    drawCanvas.addEventListener('pointermove', (e) => {
+      // 更新自訂筆刷游標
+      if (e.pointerType === 'mouse') {
+        const tool = CHALK_TOOLS[state.currentTool];
+        const size = tool.isEraser ? state.brushSize * 4.2 : state.brushSize;
+        brushCursor.style.display = 'block';
+        brushCursor.style.left = `${e.clientX}px`;
+        brushCursor.style.top = `${e.clientY}px`;
+        brushCursor.style.width = `${Math.max(size, 8)}px`;
+        brushCursor.style.height = `${Math.max(size, 8)}px`;
+        brushCursor.style.borderColor = tool.isEraser ? '#fbbf24' : tool.color;
+      }
+
+      if (!state.isDrawing) return;
+      const pos = getPointerPos(e);
+      const newMidX = (state.lastX + pos.x) / 2;
+      const newMidY = (state.lastY + pos.y) / 2;
+
+      drawChalkSegment(state.midX, state.midY, state.lastX, state.lastY, newMidX, newMidY);
+
+      state.lastX = pos.x;
+      state.lastY = pos.y;
+      state.midX = newMidX;
+      state.midY = newMidY;
+    });
+
+    const stopDrawing = (e) => {
+      if (state.isDrawing) {
+        state.isDrawing = false;
+        try { drawCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+    };
+    drawCanvas.addEventListener('pointerup', stopDrawing);
+    drawCanvas.addEventListener('pointercancel', stopDrawing);
+    drawCanvas.addEventListener('pointerleave', () => {
+      brushCursor.style.display = 'none';
+    });
+
+    // =========================================================================
+    // 4. 快速範例自動手寫繪製器 (示範如何寫公式 + 藍/粉圈選變數)
+    // =========================================================================
+    function loadPreset(type) {
+      saveUndoSnapshot();
+      const rect = drawContainer.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      drawCtx.fillStyle = BOARD_BG_COLOR;
+      drawCtx.fillRect(0, 0, w, h);
+      state.hasDrawn = true;
+      emptyHint.style.opacity = '0';
+
+      const cx = w / 2;
+      const cy = h / 2;
+
+      drawCtx.save();
+      drawCtx.lineCap = 'round';
+      drawCtx.lineJoin = 'round';
+
+      // 輔助函式：畫手寫文字與擬真手繪橢圓圈選
+      const drawHandText = (text, x, y, fontSize = 54) => {
+        drawCtx.font = `bold ${fontSize}px 'Patrick Hand', 'JetBrains Mono', cursive`;
+        drawCtx.fillStyle = '#f8fafc';
+        drawCtx.shadowColor = 'rgba(248,250,252,0.35)';
+        drawCtx.shadowBlur = 3;
+        drawCtx.textAlign = 'center';
+        drawCtx.textBaseline = 'middle';
+        drawCtx.fillText(text, x, y);
+      };
+
+      const drawHandCircle = (x, y, rx, ry, color) => {
+        drawCtx.save();
+        drawCtx.strokeStyle = color;
+        drawCtx.shadowColor = color;
+        drawCtx.shadowBlur = 4;
+        drawCtx.lineWidth = 4.5;
+        drawCtx.beginPath();
+        // 畫稍微重疊一圈的手繪感橢圓
+        for (let a = 0; a <= Math.PI * 2.15; a += 0.15) {
+          const jitterX = Math.sin(a * 3) * 1.8;
+          const jitterY = Math.cos(a * 2) * 1.8;
+          const px = x + Math.cos(a) * rx + jitterX;
+          const py = y + Math.sin(a) * ry + jitterY;
+          if (a === 0) drawCtx.moveTo(px, py);
+          else drawCtx.lineTo(px, py);
+        }
+        drawCtx.stroke();
+        drawCtx.restore();
+      };
+
+      const fontSize = Math.min(Math.max(w * 0.085, 36), 64);
+
+      if (type === 'kinetic') {
+        // Ek = 1/2 m v^2
+        drawHandText('Ek  =  ½ · m · v²', cx, cy, fontSize);
+        // 粉紅圈 Ek (依變項)
+        drawHandCircle(cx - fontSize * 2.75, cy, fontSize * 0.68, fontSize * 0.62, CHALK_TOOLS.pink.color);
+        // 藍圈 v (自變項)
+        drawHandCircle(cx + fontSize * 2.65, cy, fontSize * 0.62, fontSize * 0.62, CHALK_TOOLS.blue.color);
+      } else if (type === 'pendulum') {
+        // T = 2π √(L / g)
+        drawHandText('T  =  2π √( L / g )', cx, cy, fontSize * 0.92);
+        // 粉紅圈 T (依變項)
+        drawHandCircle(cx - fontSize * 2.95, cy, fontSize * 0.55, fontSize * 0.58, CHALK_TOOLS.pink.color);
+        // 藍圈 L (自變項)
+        drawHandCircle(cx + fontSize * 1.35, cy, fontSize * 0.52, fontSize * 0.56, CHALK_TOOLS.blue.color);
+      } else if (type === 'projectile') {
+        // y = 1/2 g t^2
+        drawHandText('y  =  ½ · g · t²', cx, cy, fontSize);
+        // 粉紅圈 y (依變項)
+        drawHandCircle(cx - fontSize * 2.45, cy, fontSize * 0.55, fontSize * 0.6, CHALK_TOOLS.pink.color);
+        // 藍圈 t (自變項)
+        drawHandCircle(cx + fontSize * 2.35, cy, fontSize * 0.55, fontSize * 0.6, CHALK_TOOLS.blue.color);
+      } else if (type === 'damped') {
+        // y = A · e^(-0.2x) · cos(2x)
+        drawHandText('y = A·e⁻⁰·²ˣ·cos(2x)', cx, cy, fontSize * 0.82);
+        // 粉紅圈 y (依變項)
+        drawHandCircle(cx - fontSize * 3.35, cy, fontSize * 0.48, fontSize * 0.55, CHALK_TOOLS.pink.color);
+        // 藍圈 x (自變項)
+        drawHandCircle(cx + fontSize * 3.15, cy, fontSize * 0.5, fontSize * 0.55, CHALK_TOOLS.blue.color);
+      }
+
+      drawCtx.restore();
+      showToast('已載入範例公式！藍色圈為自變項，粉紅圈為依變項，點擊「送出給 Gemini 辨識」即可繪圖。', 'success');
+    }
+
+    // =========================================================================
+    // 5. API 金鑰管理與 Gemini Vision API 辨識 (含智慧階梯降級與動態模型偵測)
+    // =========================================================================
+    function isHttpOrigin() {
+      return window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    }
+
+    function getApiKey() {
+      return (localStorage.getItem(API_KEY_STORAGE) || '').trim().replace(/^["']|["']$/g, '');
+    }
+
+    function buildProxyHeaders(customKey, extra = {}) {
+      const headers = { ...extra };
+      if (customKey) {
+        headers['x-user-gemini-key'] = customKey;
+      }
+      return headers;
+    }
+
+    async function checkServerApiStatus() {
+      if (!isHttpOrigin()) return;
+      try {
+        const res = await fetch('/api/status');
+        if (res.ok) {
+          const data = await res.json();
+          state.hasServerKey = Boolean(data.hasServerKey);
+          updateApiButtonBadge();
+        }
+      } catch (err) {
+        console.warn('無法檢查伺服器 API 狀態:', err);
+      }
+    }
+
+    function updateApiButtonBadge() {
+      const label = document.getElementById('apiSettingsLabel');
+      const btn = document.getElementById('apiSettingsBtn');
+      if (!label || !btn) return;
+      if (getApiKey()) {
+        label.textContent = '自訂 API 已設定';
+        btn.classList.remove('border-amber-500/50', 'text-amber-200');
+        btn.classList.add('border-emerald-500/40', 'text-emerald-200');
+      } else if (state.hasServerKey) {
+        label.textContent = 'API 已內建';
+        btn.classList.remove('border-amber-500/50', 'text-amber-200');
+        btn.classList.add('border-emerald-500/40', 'text-emerald-200');
+      } else {
+        label.textContent = '設定 API Key';
+        btn.classList.remove('border-emerald-500/40', 'text-emerald-200');
+        btn.classList.add('border-amber-500/50', 'text-amber-200');
+      }
+    }
+
+    function openApiModal(tipMsg) {
+      const modal = document.getElementById('apiModal');
+      const input = document.getElementById('apiKeyInput');
+      const status = document.getElementById('apiProbeStatus');
+      const desc = document.getElementById('apiModalDescription');
+      input.value = getApiKey();
+
+      if (desc) {
+        if (state.hasServerKey) {
+          desc.innerHTML = '✅ 伺服器已於後端安全內建 <code class="text-emerald-300">GEMINI_API_KEY</code>（不會暴露於網頁原始碼）。若想改用個人金鑰，可在下方選填覆寫（僅存於本機瀏覽器 <code class="text-amber-300">localStorage</code>）：';
+        } else {
+          desc.innerHTML = '請輸入您的 Google Gemini API Key（將僅儲存於本機瀏覽器 <code class="text-amber-300">localStorage</code> 中）：';
+        }
+      }
+
+      if (tipMsg) {
+        status.textContent = tipMsg;
+        status.className = 'text-[11px] text-amber-300 min-h-[16px]';
+      } else {
+        status.textContent = '階梯順序：gemini-flash-lite-latest → 動態最新 Flash → gemini-flash-latest → gemini-3.6-flash → gemini-2.5-flash';
+        status.className = 'text-[11px] text-slate-400 min-h-[16px]';
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeApiModal() {
+      document.getElementById('apiModal').classList.add('hidden');
+    }
+
+    function saveApiKey() {
+      const key = document.getElementById('apiKeyInput').value.trim().replace(/^["']|["']$/g, '');
+      if (key) {
+        localStorage.setItem(API_KEY_STORAGE, key);
+      } else {
+        localStorage.removeItem(API_KEY_STORAGE);
+      }
+      updateApiButtonBadge();
+      closeApiModal();
+      if (key) {
+        showToast('自訂 Gemini API Key 已儲存！', 'success');
+      } else {
+        showToast(state.hasServerKey ? '已清除自訂金鑰，改回使用伺服器內建金鑰' : '已清除 API Key', 'success');
+      }
+    }
+
+    function clearCustomApiKey() {
+      document.getElementById('apiKeyInput').value = '';
+      localStorage.removeItem(API_KEY_STORAGE);
+      updateApiButtonBadge();
+      const status = document.getElementById('apiProbeStatus');
+      status.textContent = state.hasServerKey
+        ? '已清除自訂金鑰，目前將使用伺服器內建 Gemini API Key。'
+        : '已清除自訂金鑰。';
+      status.className = 'text-[11px] text-amber-300 min-h-[16px]';
+    }
+
+    async function testApiConnection() {
+      const inputKey = document.getElementById('apiKeyInput').value.trim().replace(/^["']|["']$/g, '');
+      const status = document.getElementById('apiProbeStatus');
+      if (!inputKey && !(isHttpOrigin() && state.hasServerKey)) {
+        status.textContent = '請先輸入 API Key 再進行測試。';
+        status.className = 'text-[11px] text-rose-400 min-h-[16px]';
+        return;
+      }
+      if (inputKey) {
+        localStorage.setItem(API_KEY_STORAGE, inputKey);
+      }
+      updateApiButtonBadge();
+      status.textContent = '正在探測 Google Gemini API 模型清單...';
+      status.className = 'text-[11px] text-sky-400 min-h-[16px]';
+
+      try {
+        const { dynamicModel, candidates } = await probeCandidateModels(inputKey);
+        const sourceTag = inputKey ? '自訂金鑰' : '伺服器內建金鑰';
+        status.textContent = `✅ 探測完成（${sourceTag}）！最佳動態模型：[${dynamicModel}]，候選順序：${candidates.join(' → ')}`;
+        status.className = 'text-[11px] text-emerald-400 min-h-[16px]';
+      } catch (err) {
+        status.textContent = `❌ 探測失敗：${err.message}`;
+        status.className = 'text-[11px] text-rose-400 min-h-[16px]';
+      }
+    }
+
+    async function probeCandidateModels(customKey) {
+      const defaultModel = 'gemini-flash-lite-latest';
+
+      if (isHttpOrigin()) {
+        const response = await fetch('/api/models', {
+          method: 'GET',
+          headers: buildProxyHeaders(customKey)
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result?.error || `HTTP ${response.status}`);
+        }
+        return {
+          dynamicModel: result.dynamicModel || defaultModel,
+          candidates: Array.isArray(result.candidates) ? result.candidates : buildCandidateModels(defaultModel)
+        };
+      }
+
+      const dynamicModel = await getLatestFlashModelNameDirect(customKey);
+      return {
+        dynamicModel,
+        candidates: buildCandidateModels(dynamicModel)
+      };
+    }
+
+    async function getLatestFlashModelNameDirect(apiKey) {
+      const defaultModel = "gemini-flash-lite-latest";
+      if (!apiKey) return defaultModel;
+
+      const listUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
+      try {
+        const response = await fetch(listUrl, {
+          headers: { 'x-goog-api-key': apiKey }
+        });
+        if (!response.ok) return defaultModel;
+        const result = await response.json();
+
+        if (result.models && Array.isArray(result.models)) {
+          const flashModels = result.models
+            .filter(m => {
+              const name = (m.name || '').toLowerCase();
+              const hasGen = m.supportedGenerationMethods && m.supportedGenerationMethods.includes("generateContent");
+              const isFlash = name.includes("flash");
+              const isExcluded = name.includes("tts") || name.includes("image") || name.includes("computer-use") || name.includes("omni") || name.includes("exp");
+              return hasGen && isFlash && !isExcluded;
+            })
+            .map(m => m.name.replace("models/", ""));
+
+          if (flashModels.length > 0) {
+            flashModels.sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: 'base' }));
+            console.log(`🤖 自動選擇的最佳 Flash 模型: [${flashModels[0]}]`);
+            return flashModels[0];
+          }
+        }
+      } catch (err) {
+        console.warn("⚠️ 取得模型清單失敗，使用預設值:", err);
+      }
+      return defaultModel;
+    }
+
+    function buildCandidateModels(dynamicModel) {
+      return Array.from(new Set([
+        "gemini-flash-lite-latest",  // 1. 強制優先選用 Lite（速度快、省額度）
+        dynamicModel,                // 2. 動態偵測到的最新版 Flash 模型
+        "gemini-flash-latest",       // 3. Standard Flash 最新版 (高辨識率)
+        "gemini-3-flash-preview",    // 4. 預覽高階 Flash 備援
+        "gemini-3.6-flash",          // 5. 新世代強大模型備援
+        "gemini-2.5-flash"           // 6. 保底備援
+      ].filter(Boolean)));
+    }
+
+    async function analyzeWithGemini() {
+      if (!state.hasDrawn) {
+        showToast('黑板目前是空的喔！請先寫下公式或點選上方「快速試寫範例」。', 'warning');
+        return;
+      }
+
+      const customKey = getApiKey();
+      if (!customKey && !(isHttpOrigin() && state.hasServerKey)) {
+        const tip = isHttpOrigin()
+          ? '伺服器尚未設定 GEMINI_API_KEY，請在此輸入您的金鑰後再送出辨識。'
+          : '目前以本機檔案直接開啟，請輸入 Gemini API Key 或透過 start.bat / npm start 啟動伺服器使用內建金鑰。';
+        openApiModal(tip);
+        return;
+      }
+
+      const loadingOverlay = document.getElementById('loadingOverlay');
+      const loadingStatusText = document.getElementById('loadingStatusText');
+      const analyzeBtn = document.getElementById('analyzeBtn');
+
+      loadingOverlay.classList.remove('hidden');
+      analyzeBtn.disabled = true;
+      analyzeBtn.classList.add('opacity-60', 'cursor-not-allowed');
+
+      try {
+        // 將畫布轉為 Base64 PNG
+        const dataUrl = drawCanvas.toDataURL('image/png');
+        const base64ImageData = dataUrl.split(',')[1];
+
+        const systemInstruction = `你是一位精通物理與數學的視覺辨識專家。使用者在一塊深綠色黑板上用白色粉筆手寫了物理或數學公式，並且可能用「藍色粉筆」圈出【自變項 (Independent Variable, 對應 X 軸)】，用「粉紅色/紅色粉筆」圈出【依變項 (Dependent Variable, 對應 Y 軸)】。
+
+請仔細觀察圖片並完成以下任務：
+1. 辨識完整手寫公式 (formulaReadable，例如 "Ek = 0.5 * m * v²" 或 "T = 2π√(L/g)")。
+2. 找出藍色圓圈圈選的變數作為「自變項 (independentVar)」；找出粉紅色圓圈圈選的變數作為「依變項 (dependentVar)」。
+   - 若使用者只圈了其中一個，或完全沒圈，請根據標準物理/數學慣例自動推斷最合理的自變項與依變項（通常等號左側為依變項，右側主要變化量為自變項），並在 explanation 中溫和提醒。
+3. 公式中除了自變項與依變項之外的其他符號（例如質量 m、重力加速度 g、彈力常數 k、振幅 A、電阻 R 等），全部視為「物理常數 (constants)」，並給予合理的物理預設值、最小值、最大值與步進值（例如 g 預設 9.8，m 預設 2）。
+   - 注意：數學常數 π (pi) 與 e 不要放進 constants 陣列，直接在 jsExpression 中使用 Math.PI 與 Math.E。
+4. 撰寫一個純 JavaScript 數學運算式 (jsExpression)，以小寫 \`x\` 代表【自變項】，並直接使用 constants 裡定義的 \`name\` 作為常數變數名稱來計算【依變項】的值。
+   - 只能使用標準 JavaScript 數學函式：Math.sin, Math.cos, Math.tan, Math.sqrt, Math.pow, Math.exp, Math.log, Math.abs, Math.PI, Math.E 以及四則運算 (+, -, *, /)。
+   - 例如若公式為 Ek = 1/2 m v^2，自變項為 v，常數為 m，則 jsExpression 為 "0.5 * m * Math.pow(x, 2)"。
+   - 若無法寫成顯函數 y = f(x)，請盡力整理為 y 關於 x 的顯函數表達式。
+5. 設定合理的預設繪圖區間 xMin 與 xMax（例如物理時間、長度、速率通常從 0 到 10；一般數學函數可用 -10 到 10）。
+6. 用繁體中文撰寫簡潔清楚的物理/數學意義解析 (explanation)。`;
+
+        const payload = {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: '請辨識這張黑板上的手寫公式，注意藍色圈選的是自變項(X)，粉紅色圈選的是依變項(Y)，並回傳結構化 JSON 以便繪製函數圖形。' },
+                {
+                  inline_data: {
+                    mime_type: 'image/png',
+                    data: base64ImageData
+                  }
+                }
+              ]
+            }
+          ],
+          systemInstruction: {
+            parts: [{ text: systemInstruction }]
+          },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                formulaReadable: { type: 'STRING' },
+                independentVar: { type: 'STRING' },
+                independentLabel: { type: 'STRING' },
+                dependentVar: { type: 'STRING' },
+                dependentLabel: { type: 'STRING' },
+                jsExpression: { type: 'STRING' },
+                xMin: { type: 'NUMBER' },
+                xMax: { type: 'NUMBER' },
+                constants: {
+                  type: 'ARRAY',
+                  items: {
+                    type: 'OBJECT',
+                    properties: {
+                      name: { type: 'STRING' },
+                      label: { type: 'STRING' },
+                      defaultValue: { type: 'NUMBER' },
+                      min: { type: 'NUMBER' },
+                      max: { type: 'NUMBER' },
+                      step: { type: 'NUMBER' }
+                    },
+                    required: ['name', 'label', 'defaultValue', 'min', 'max', 'step']
+                  }
+                },
+                explanation: { type: 'STRING' }
+              },
+              required: [
+                'formulaReadable',
+                'independentVar',
+                'independentLabel',
+                'dependentVar',
+                'dependentLabel',
+                'jsExpression',
+                'xMin',
+                'xMax',
+                'constants',
+                'explanation'
+              ]
+            }
+          }
+        };
+
+        loadingStatusText.textContent = '正在動態偵測最新可用的 Flash 模型...';
+        const { candidates: candidateModels } = await probeCandidateModels(customKey);
+        console.log('候選階梯模型清單:', candidateModels);
+
+        let parsed = null;
+        let lastError = null;
+        let successModel = '';
+
+        for (let i = 0; i < candidateModels.length; i++) {
+          const model = candidateModels[i];
+          loadingStatusText.textContent = `正在使用 [${model}] 解析手寫公式 (${i + 1}/${candidateModels.length})...`;
+
+          try {
+            const response = isHttpOrigin()
+              ? await fetch('/api/analyze', {
+                  method: 'POST',
+                  headers: buildProxyHeaders(customKey, { 'Content-Type': 'application/json' }),
+                  body: JSON.stringify({ model, payload })
+                })
+              : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': customKey
+                  },
+                  body: JSON.stringify(payload)
+                });
+
+            if (!response.ok) {
+              let errDetail = `HTTP ${response.status}`;
+              try {
+                const errJson = await response.json();
+                if (errJson?.error?.message) errDetail = `HTTP ${response.status}: ${errJson.error.message}`;
+              } catch (_) {}
+              throw new Error(errDetail);
+            }
+
+            const result = await response.json();
+            const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!rawText) {
+              throw new Error('Gemini 未回傳有效的辨識內容');
+            }
+
+            const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+            parsed = JSON.parse(cleaned);
+            successModel = model;
+            break;
+          } catch (err) {
+            console.warn(`模型 [${model}] 失敗:`, err.message);
+            lastError = err;
+            if (err.message.includes('API_KEY_INVALID') || err.message.includes('API key not valid')) {
+              throw new Error('Gemini API Key 無效，請點擊右上角「API 設定」確認金鑰是否正確。');
+            }
+          }
+        }
+
+        if (!parsed) {
+          throw lastError || new Error('所有候選模型皆無法辨識');
+        }
+
+        applyRecognizedFormula(parsed);
+        showToast(`辨識成功（${successModel}）！函數圖形已繪製於右側黑板。`, 'success');
+
+      } catch (err) {
+        console.error('Gemini 辨識錯誤:', err);
+        showToast(`辨識失敗：${err.message || '請確認手寫筆跡清晰與 API 金鑰後再試一次。'}`, 'error');
+      } finally {
+        loadingOverlay.classList.add('hidden');
+        analyzeBtn.disabled = false;
+        analyzeBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+      }
+    }
+
+    // =========================================================================
+    // 6. 套用辨識結果並動態建立物理常數滑桿
+    // =========================================================================
+    function applyRecognizedFormula(data) {
+      const constants = Array.isArray(data.constants) ? data.constants : [];
+      const constantValues = {};
+      constants.forEach(c => {
+        // 清理變數名稱避免非法字元
+        const cleanName = String(c.name).replace(/[^a-zA-Z0-9_$]/g, '') || 'c';
+        c.name = cleanName;
+        constantValues[cleanName] = Number(c.defaultValue) || 1;
+      });
+
+      const xMin = Number.isFinite(data.xMin) ? data.xMin : 0;
+      const xMax = Number.isFinite(data.xMax) && data.xMax > xMin ? data.xMax : xMin + 10;
+
+      state.formulaData = {
+        formulaReadable: data.formulaReadable || 'y = f(x)',
+        independentVar: data.independentVar || 'x',
+        independentLabel: data.independentLabel || `自變項 ${data.independentVar || 'x'}`,
+        dependentVar: data.dependentVar || 'y',
+        dependentLabel: data.dependentLabel || `依變項 ${data.dependentVar || 'y'}`,
+        jsExpression: data.jsExpression || 'x',
+        defaultXMin: xMin,
+        defaultXMax: xMax,
+        xMin: xMin,
+        xMax: xMax,
+        constants: constants,
+        constantValues: constantValues,
+        explanation: data.explanation || ''
+      };
+
+      // 更新介面文字
+      document.getElementById('recognizedFormulaText').textContent = state.formulaData.formulaReadable;
+      document.getElementById('indepVarBadge').textContent = state.formulaData.independentVar;
+      document.getElementById('depVarBadge').textContent = state.formulaData.dependentVar;
+      document.getElementById('formulaExplanation').textContent = state.formulaData.explanation;
+      document.getElementById('xMinInput').value = xMin;
+      document.getElementById('xMaxInput').value = xMax;
+
+      renderConstantSliders();
+      compileCurrentFormula();
+      renderGraph();
+    }
+
+    function renderConstantSliders() {
+      const panel = document.getElementById('constantsPanel');
+      const grid = document.getElementById('constantsGrid');
+      const constants = state.formulaData.constants;
+
+      if (!constants || constants.length === 0) {
+        panel.classList.add('hidden');
+        grid.innerHTML = '';
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      grid.innerHTML = '';
+
+      constants.forEach(c => {
+        const min = Number.isFinite(c.min) ? c.min : 0.1;
+        const max = Number.isFinite(c.max) && c.max > min ? c.max : min + 10;
+        const step = Number.isFinite(c.step) && c.step > 0 ? c.step : (max - min) / 100;
+        const val = state.formulaData.constantValues[c.name];
+
+        const item = document.createElement('div');
+        item.className = 'bg-white/5 border border-white/10 rounded-lg px-3 py-2 flex flex-col gap-1';
+        item.innerHTML = `
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-200 font-medium">${escapeHtml(c.label || c.name)}</span>
+            <span id="val-${c.name}" class="font-mono-code text-amber-300 font-bold">${val}</span>
+          </div>
+          <input
+            type="range"
+            class="chalk-slider w-full"
+            min="${min}"
+            max="${max}"
+            step="${step}"
+            value="${val}"
+            data-const="${c.name}"
+          />
+        `;
+
+        const slider = item.querySelector('input');
+        slider.addEventListener('input', (e) => {
+          const newVal = parseFloat(e.target.value);
+          state.formulaData.constantValues[c.name] = newVal;
+          document.getElementById(`val-${c.name}`).textContent = newVal;
+          renderGraph();
+        });
+
+        grid.appendChild(item);
+      });
+    }
+
+    // 安全編譯數學表達式
+    function compileCurrentFormula() {
+      try {
+        let expr = String(state.formulaData.jsExpression || 'x');
+        // 將 ^ 轉為 ** 以防模型偶爾使用次方符號
+        expr = expr.replace(/\^/g, '**');
+
+        const constNames = Object.keys(state.formulaData.constantValues);
+        // 注入常用數學函式與常數至區域作用域，提升容錯率
+        const body = `
+          const { sin, cos, tan, asin, acos, atan, sqrt, pow, exp, log, abs, floor, ceil, round, PI, E } = Math;
+          return (${expr});
+        `;
+        const fn = new Function('x', ...constNames, body);
+        state.compiledFn = (x) => {
+          const args = constNames.map(k => state.formulaData.constantValues[k]);
+          return fn(x, ...args);
+        };
+      } catch (e) {
+        console.error('公式編譯失敗:', e);
+        state.compiledFn = () => NaN;
+      }
+    }
+
+    function updateDomainFromInputs() {
+      const minVal = parseFloat(document.getElementById('xMinInput').value);
+      const maxVal = parseFloat(document.getElementById('xMaxInput').value);
+      if (!Number.isFinite(minVal) || !Number.isFinite(maxVal) || maxVal <= minVal) {
+        showToast('請輸入有效的 X 軸範圍（最大值需大於最小值）。', 'warning');
+        return;
+      }
+      state.formulaData.xMin = minVal;
+      state.formulaData.xMax = maxVal;
+      renderGraph();
+    }
+
+    function resetDomain() {
+      state.formulaData.xMin = state.formulaData.defaultXMin;
+      state.formulaData.xMax = state.formulaData.defaultXMax;
+      document.getElementById('xMinInput').value = state.formulaData.xMin;
+      document.getElementById('xMaxInput').value = state.formulaData.xMax;
+      renderGraph();
+    }
+
+    // =========================================================================
+    // 7. 右側黑板函數繪圖引擎 (粉筆座標軸、自動刻度、漸近線處理、滑鼠座標檢視)
+    // =========================================================================
+    function computeNiceStep(range, targetTicks = 6) {
+      if (range <= 0 || !Number.isFinite(range)) return 1;
+      const roughStep = range / targetTicks;
+      const pow10 = Math.pow(10, Math.floor(Math.log10(roughStep)));
+      const normalized = roughStep / pow10;
+      let niceNorm = 1;
+      if (normalized <= 1.5) niceNorm = 1;
+      else if (normalized <= 3) niceNorm = 2;
+      else if (normalized <= 7) niceNorm = 5;
+      else niceNorm = 10;
+      return niceNorm * pow10;
+    }
+
+    function formatTickNumber(num) {
+      if (Math.abs(num) < 1e-10) return '0';
+      if (Math.abs(num) >= 10000 || (Math.abs(num) < 0.01 && num !== 0)) {
+        return num.toExponential(1);
+      }
+      return Number(num.toPrecision(4)).toString();
+    }
+
+    function renderGraph() {
+      const rect = graphContainer.getBoundingClientRect();
+      const width = rect.width;
+      const height = rect.height;
+      if (width === 0 || height === 0) return;
+
+      // 清除畫布並鋪上深綠黑板底色
+      graphCtx.clearRect(0, 0, width, height);
+      graphCtx.fillStyle = BOARD_BG_COLOR;
+      graphCtx.fillRect(0, 0, width, height);
+
+      const pad = { top: 34, right: 32, bottom: 44, left: 58 };
+      const plotW = Math.max(width - pad.left - pad.right, 50);
+      const plotH = Math.max(height - pad.top - pad.bottom, 50);
+
+      const xMin = state.formulaData.xMin;
+      const xMax = state.formulaData.xMax;
+      const samples = 500;
+      const points = [];
+      const validYs = [];
+
+      // 取樣計算函數值
+      for (let i = 0; i <= samples; i++) {
+        const x = xMin + (i / samples) * (xMax - xMin);
+        let y = NaN;
+        try {
+          if (state.compiledFn) {
+            y = state.compiledFn(x);
+          }
+        } catch (_) {
+          y = NaN;
+        }
+        if (typeof y === 'number' && Number.isFinite(y) && Math.abs(y) < 1e9) {
+          points.push({ x, y });
+          validYs.push(y);
+        } else {
+          points.push({ x, y: NaN });
+        }
+      }
+
+      // 自動計算 Y 軸上下界
+      let yMin = -5;
+      let yMax = 5;
+      if (validYs.length > 0) {
+        // 排除極端漸近線離群值，讓主要曲線清晰呈現
+        const sortedY = [...validYs].sort((a, b) => a - b);
+        const lowIdx = Math.floor(sortedY.length * 0.02);
+        const highIdx = Math.min(sortedY.length - 1, Math.ceil(sortedY.length * 0.98));
+        yMin = sortedY[lowIdx];
+        yMax = sortedY[highIdx];
+
+        if (yMax - yMin < 1e-6) {
+          yMin -= 2;
+          yMax += 2;
+        } else {
+          const margin = (yMax - yMin) * 0.14;
+          yMin -= margin;
+          yMax += margin;
+        }
+        // 若數據全為正且接近 0，讓 Y 軸自然包含 0 點更有物理直覺
+        if (yMin > 0 && yMin < (yMax - yMin) * 0.35) {
+          yMin = 0;
+        }
+      }
+
+      // 座標轉換函式
+      const toScreenX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const toScreenY = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+
+      // 1. 繪製粉筆淡格線與刻度數值
+      const xStep = computeNiceStep(xMax - xMin, Math.max(4, Math.floor(plotW / 85)));
+      const yStep = computeNiceStep(yMax - yMin, Math.max(4, Math.floor(plotH / 65)));
+
+      graphCtx.save();
+      graphCtx.font = "11px 'JetBrains Mono', monospace";
+      graphCtx.textAlign = 'center';
+      graphCtx.textBaseline = 'top';
+
+      const firstXTick = Math.ceil(xMin / xStep) * xStep;
+      for (let gx = firstXTick; gx <= xMax + xStep * 0.001; gx += xStep) {
+        const sx = toScreenX(gx);
+        graphCtx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+        graphCtx.lineWidth = 1;
+        graphCtx.beginPath();
+        graphCtx.moveTo(sx, pad.top);
+        graphCtx.lineTo(sx, pad.top + plotH);
+        graphCtx.stroke();
+
+        graphCtx.fillStyle = 'rgba(226, 232, 240, 0.75)';
+        graphCtx.fillText(formatTickNumber(gx), sx, pad.top + plotH + 7);
+      }
+
+      graphCtx.textAlign = 'right';
+      graphCtx.textBaseline = 'middle';
+      const firstYTick = Math.ceil(yMin / yStep) * yStep;
+      for (let gy = firstYTick; gy <= yMax + yStep * 0.001; gy += yStep) {
+        const sy = toScreenY(gy);
+        graphCtx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+        graphCtx.lineWidth = 1;
+        graphCtx.beginPath();
+        graphCtx.moveTo(pad.left, sy);
+        graphCtx.lineTo(pad.left + plotW, sy);
+        graphCtx.stroke();
+
+        graphCtx.fillStyle = 'rgba(226, 232, 240, 0.75)';
+        graphCtx.fillText(formatTickNumber(gy), pad.left - 8, sy);
+      }
+
+      // 2. 繪製主座標軸 (X 軸與 Y 軸)
+      const zeroX = (xMin <= 0 && xMax >= 0) ? toScreenX(0) : pad.left;
+      const zeroY = (yMin <= 0 && yMax >= 0) ? toScreenY(0) : pad.top + plotH;
+
+      graphCtx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
+      graphCtx.lineWidth = 2;
+
+      // Y 軸線 + 箭頭
+      graphCtx.beginPath();
+      graphCtx.moveTo(zeroX, pad.top + plotH);
+      graphCtx.lineTo(zeroX, pad.top - 8);
+      graphCtx.lineTo(zeroX - 4, pad.top - 1);
+      graphCtx.moveTo(zeroX, pad.top - 8);
+      graphCtx.lineTo(zeroX + 4, pad.top - 1);
+      graphCtx.stroke();
+
+      // X 軸線 + 箭頭
+      graphCtx.beginPath();
+      graphCtx.moveTo(pad.left, zeroY);
+      graphCtx.lineTo(pad.left + plotW + 8, zeroY);
+      graphCtx.lineTo(pad.left + plotW + 1, zeroY - 4);
+      graphCtx.moveTo(pad.left + plotW + 8, zeroY);
+      graphCtx.lineTo(pad.left + plotW + 1, zeroY + 4);
+      graphCtx.stroke();
+
+      // 3. 繪製座標軸變數標籤 (依變項為粉紅色、自變項為藍色，與左側圈選顏色呼應！)
+      graphCtx.font = "bold 13px 'Noto Sans TC', sans-serif";
+      // Y 軸標籤 (粉紅)
+      graphCtx.fillStyle = CHALK_TOOLS.pink.color;
+      graphCtx.textAlign = 'left';
+      graphCtx.textBaseline = 'bottom';
+      graphCtx.fillText(`↑ ${state.formulaData.dependentLabel}`, Math.max(pad.left - 10, zeroX - 18), pad.top - 12);
+
+      // X 軸標籤 (藍色)
+      graphCtx.fillStyle = CHALK_TOOLS.blue.color;
+      graphCtx.textAlign = 'right';
+      graphCtx.textBaseline = 'bottom';
+      graphCtx.fillText(`${state.formulaData.independentLabel} →`, pad.left + plotW, height - 6);
+
+      // 4. 繪製函數曲線 (發光黃白色粉筆曲線，自動斷開無窮大跳躍)
+      graphCtx.strokeStyle = '#fde047';
+      graphCtx.shadowColor = 'rgba(250, 204, 21, 0.65)';
+      graphCtx.shadowBlur = 7;
+      graphCtx.lineWidth = 3.2;
+      graphCtx.lineCap = 'round';
+      graphCtx.lineJoin = 'round';
+
+      graphCtx.beginPath();
+      let isPenDown = false;
+      let prevSy = null;
+
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i];
+        if (!Number.isFinite(pt.y)) {
+          isPenDown = false;
+          prevSy = null;
+          continue;
+        }
+        const sx = toScreenX(pt.x);
+        const sy = toScreenY(pt.y);
+
+        // 若相鄰兩點垂直跳躍超過畫布高度 75% (例如 tan(x) 或 1/x 的漸近線)，則斷開線段
+        if (prevSy !== null && Math.abs(sy - prevSy) > plotH * 0.75) {
+          isPenDown = false;
+        }
+
+        if (!isPenDown) {
+          graphCtx.moveTo(sx, sy);
+          isPenDown = true;
+        } else {
+          graphCtx.lineTo(sx, sy);
+        }
+        prevSy = sy;
+      }
+      graphCtx.stroke();
+      graphCtx.shadowBlur = 0;
+
+      // 5. 若滑鼠正在檢視某個座標點，畫出十字準星與亮點
+      if (state.hoverPoint && Number.isFinite(state.hoverPoint.y)) {
+        const hx = toScreenX(state.hoverPoint.x);
+        const hy = toScreenY(state.hoverPoint.y);
+
+        if (hx >= pad.left && hx <= pad.left + plotW && hy >= pad.top && hy <= pad.top + plotH) {
+          // 虛線輔助線
+          graphCtx.setLineDash([4, 4]);
+          graphCtx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+          graphCtx.lineWidth = 1.2;
+          graphCtx.beginPath();
+          graphCtx.moveTo(hx, pad.top);
+          graphCtx.lineTo(hx, pad.top + plotH);
+          graphCtx.moveTo(pad.left, hy);
+          graphCtx.lineTo(pad.left + plotW, hy);
+          graphCtx.stroke();
+          graphCtx.setLineDash([]);
+
+          // 交點圓圈
+          graphCtx.fillStyle = '#38bdf8';
+          graphCtx.beginPath();
+          graphCtx.arc(hx, hy, 5.5, 0, Math.PI * 2);
+          graphCtx.fill();
+          graphCtx.strokeStyle = '#ffffff';
+          graphCtx.lineWidth = 1.8;
+          graphCtx.stroke();
+        }
+      }
+
+      graphCtx.restore();
+
+      // 儲存最新繪圖轉換參數供滑鼠互動使用
+      state.plotBounds = { pad, plotW, plotH, xMin, xMax, yMin, yMax };
+    }
+
+    // 函數圖形滑鼠/觸控移動檢視座標
+    graphCanvas.addEventListener('pointermove', (e) => {
+      if (!state.plotBounds || !state.compiledFn) return;
+      const rect = graphCanvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const { pad, plotW, plotH, xMin, xMax } = state.plotBounds;
+
+      if (mx < pad.left || mx > pad.left + plotW || my < pad.top || my > pad.top + plotH) {
+        state.hoverPoint = null;
+        coordTooltip.classList.add('hidden');
+        renderGraph();
+        return;
+      }
+
+      const xVal = xMin + ((mx - pad.left) / plotW) * (xMax - xMin);
+      let yVal = NaN;
+      try {
+        yVal = state.compiledFn(xVal);
+      } catch (_) {}
+
+      if (Number.isFinite(yVal)) {
+        state.hoverPoint = { x: xVal, y: yVal };
+        coordTooltip.classList.remove('hidden');
+        coordTooltip.innerHTML = `
+          <span class="text-sky-300">${escapeHtml(state.formulaData.independentVar)} = ${formatTickNumber(xVal)}</span>
+          <span class="mx-1.5 text-slate-500">|</span>
+          <span class="text-rose-300">${escapeHtml(state.formulaData.dependentVar)} = ${formatTickNumber(yVal)}</span>
+        `;
+        const tipX = Math.min(mx + 14, rect.width - 175);
+        const tipY = Math.max(my - 36, 10);
+        coordTooltip.style.left = `${tipX}px`;
+        coordTooltip.style.top = `${tipY}px`;
+      } else {
+        state.hoverPoint = null;
+        coordTooltip.classList.add('hidden');
+      }
+      renderGraph();
+    });
+
+    graphCanvas.addEventListener('pointerleave', () => {
+      state.hoverPoint = null;
+      coordTooltip.classList.add('hidden');
+      renderGraph();
+    });
+
+    // =========================================================================
+    // 8. 輔助工具函式 (通知提示條、XSS 防護)
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      const banner = document.getElementById('toastBanner');
+      const textEl = document.getElementById('toastMessage');
+
+      banner.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium flex items-center justify-between gap-3 transition-all';
+      if (type === 'success') {
+        banner.classList.add('bg-emerald-950/95', 'border-emerald-500/60', 'text-emerald-100');
+      } else if (type === 'error') {
+        banner.classList.add('bg-rose-950/95', 'border-rose-500/60', 'text-rose-100');
+      } else if (type === 'warning') {
+        banner.classList.add('bg-amber-950/95', 'border-amber-500/60', 'text-amber-100');
+      } else {
+        banner.classList.add('bg-slate-900/95', 'border-slate-600', 'text-slate-100');
+      }
+
+      textEl.textContent = msg;
+      banner.classList.remove('hidden');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 4500);
+    }
+
+    function hideToast() {
+      document.getElementById('toastBanner').classList.add('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // 啟動應用程式
+    window.addEventListener('load', initCanvases);
+  </script>
+</body>
+</html>

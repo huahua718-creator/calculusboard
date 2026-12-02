@@ -1,0 +1,16 @@
+# Secrets & local environment variables (NEVER commit!)
+.env
+.env.*
+!.env.example
+
+# Vercel local state
+.vercel
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# OS / Editor files
+.DS_Store
+Thumbs.db

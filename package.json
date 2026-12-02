@@ -1,0 +1,24 @@
+{
+  "name": "physics-calculus-blackboard",
+  "version": "1.0.0",
+  "description": "智慧型大屏物理函數黑板 (Physics Calculus Blackboard) - SRS 規格實作",
+  "type": "module",
+  "main": "index.html",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "physics",
+    "calculus",
+    "blackboard",
+    "gemini",
+    "multimodal",
+    "mathjs"
+  ],
+  "author": "Antigravity",
+  "license": "MIT"
+}
